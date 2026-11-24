@@ -617,7 +617,7 @@ export class Sheet {
     const result: PartialRunsSelector[] = [];
     for (const {id, side} of this.runOptions.values()) {
       if (!this.emptyRuns.has(id)) {
-        if (lastSide && side !== lastSide)
+        if (lastSide && side !== lastSide && this.options.reversingFrame.enable)
           result.push({runs: [], reversingFrame: true});
         lastSide = side;
         result.push({runs: [id], reversingFrame: false});
