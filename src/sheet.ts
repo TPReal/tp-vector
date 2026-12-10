@@ -68,6 +68,7 @@ export type ButtonSaveFormat = SaveFormat | "both";
 const DEFAULT_RUNS: readonly Readonly<PartialRunOptions>[] = [{type: "print"}, {type: "cut"}];
 
 export interface BasicSheetParams {
+  readonly pieces?: OrArray<BasicPiece | undefined>;
   readonly options?: PartialSheetOptions;
   readonly margin?: PartialViewBoxMargin;
   readonly viewBox?: PartialViewBox | "auto";

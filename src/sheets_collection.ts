@@ -1,25 +1,42 @@
 import {BasicSheetParams, mergeSheetParams, Sheet, SheetParams} from './sheet.ts';
 
-type SheetsCollectionCreateParams = readonly [SheetsCollectionInput] | readonly [BasicSheetParams | undefined, SheetsCollectionInput];
+/**
+ * Input of a sheets collection. `Leaf` is what each sheet's own params must satisfy: `SheetParams`
+ * by default, and just `BasicSheetParams` under params that already specify the pieces.
+ */
+export interface SheetsCollectionInput<Leaf extends BasicSheetParams = SheetParams> {
+  [name: string]: Leaf | SheetsSubcollectionInput<Leaf>;
+}
 
-function getCreateParams(params: SheetsCollectionCreateParams): readonly [BasicSheetParams | undefined, SheetsCollectionInput] {
+type SheetsSubcollectionInput<Leaf extends BasicSheetParams> =
+  | readonly [SheetsCollectionInput<Leaf>]
+  | readonly [BasicSheetParams | undefined, SheetsCollectionInput<Leaf>]
+  | readonly [SheetParams, SheetsCollectionInput<BasicSheetParams>];
+
+type AnySheetsCollectionInput = SheetsCollectionInput<BasicSheetParams>;
+
+type SheetsCollectionCreateParams =
+  readonly [AnySheetsCollectionInput] | readonly [BasicSheetParams | undefined, AnySheetsCollectionInput];
+
+function getCreateParams(params: SheetsCollectionCreateParams): readonly [BasicSheetParams | undefined, AnySheetsCollectionInput] {
   return params.length === 1 ? [undefined, params[0]] : params;
 }
 
-export interface SheetsCollectionInput {
-  [name: string]: SheetParams | SheetsCollectionCreateParams;
-}
-
-export type SheetsCollection<T extends SheetsCollectionInput> = {
-  readonly [name in keyof T]: T[name] extends [BasicSheetParams | undefined, SheetsCollectionInput] ? SheetsCollection<T[name][1]> :
-  T[name] extends [SheetsCollectionInput] ? SheetsCollection<T[name][0]> :
+export type SheetsCollection<T extends AnySheetsCollectionInput> = {
+  readonly [name in keyof T]:
+  T[name] extends readonly [unknown, infer I extends AnySheetsCollectionInput] ? SheetsCollection<I> :
+  T[name] extends readonly [infer I extends AnySheetsCollectionInput] ? SheetsCollection<I> :
   Sheet;
 } & readonly Sheet[];
 
-export function sheetsCollection<T extends SheetsCollectionInput>(basicParams: BasicSheetParams, input: T): SheetsCollection<T>;
+export function sheetsCollection<T extends AnySheetsCollectionInput>(basicParams: SheetParams, input: T): SheetsCollection<T>;
+export function sheetsCollection<T extends SheetsCollectionInput>(basicParams: BasicSheetParams | undefined, input: T): SheetsCollection<T>;
 export function sheetsCollection<T extends SheetsCollectionInput>(input: T): SheetsCollection<T>;
 export function sheetsCollection(...params: SheetsCollectionCreateParams) {
-  const [basicParams, input] = getCreateParams(params)
+  return createSheetsCollection(...getCreateParams(params));
+}
+
+function createSheetsCollection(basicParams: BasicSheetParams | undefined, input: AnySheetsCollectionInput) {
   // deno-lint-ignore no-explicit-any
   const result: any = [];
   for (const [name, value] of Object.entries(input)) {
@@ -31,11 +48,12 @@ export function sheetsCollection(...params: SheetsCollectionCreateParams) {
     };
     if (Array.isArray(value)) {
       const [basicParams2, input2] = getCreateParams(value);
-      const collection = sheetsCollection(mergeSheetParams([basicParams, nameParams], basicParams2), input2);
+      const collection = createSheetsCollection(mergeSheetParams([basicParams, nameParams], basicParams2), input2);
       result.push(...collection);
       result[name] = collection;
     } else {
-      const sheet = Sheet.create(mergeSheetParams([basicParams, nameParams], value));
+      // The overloads guarantee that the pieces are specified at some level.
+      const sheet = Sheet.create(mergeSheetParams([basicParams, nameParams], value) as SheetParams);
       result.push(sheet);
       result[name] = sheet;
     }
@@ -43,12 +61,12 @@ export function sheetsCollection(...params: SheetsCollectionCreateParams) {
   return result;
 }
 
-export function sheetsCollectionParam<P>(
+export function sheetsCollectionParam<P, Leaf extends BasicSheetParams = SheetParams>(
   paramValues: readonly P[],
-  func: (p: P) => SheetsCollectionInput[string],
+  func: (p: P) => SheetsCollectionInput<Leaf>[string],
   paramName?: string | ((p: P) => string),
-): SheetsCollectionInput {
-  const result: SheetsCollectionInput = {};
+): SheetsCollectionInput<Leaf> {
+  const result: SheetsCollectionInput<Leaf> = {};
   for (const p of paramValues)
     result[typeof paramName === "function" ? paramName(p) : `${paramName || "p"}=${p}`] = func(p);
   return result;
